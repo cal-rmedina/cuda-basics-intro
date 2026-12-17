@@ -2,6 +2,13 @@
 #include <iostream>
 #include <vector>
 
+__host__ __device__ float f(const float x){
+//__device__ float f(const float x){
+
+    return x * x;
+//    return x * x * x;
+}
+
 __global__ void riemann_sum_kernel(
     unsigned int points,
     float x0,
@@ -11,16 +18,17 @@ __global__ void riemann_sum_kernel(
     unsigned int id = blockIdx.x * blockDim.x + threadIdx.x;
 
     if (id < points) {
+    
         float x = x0 + id * dx;  // left endpoint
 
-        // function to be computed
-        areas[id] = x * x * dx;
+        // area given by height x base
+        areas[id] = f(x) * dx;
     }
 }
 
 int main()
 {
-    constexpr unsigned int points = 1024;
+    constexpr unsigned int points = 1 << 20;  // 2^n
     constexpr unsigned int threads = 256;
 
     // Integral limits
@@ -41,12 +49,17 @@ int main()
 
     cudaMemcpy(areas.data(), d_areas, bytes, cudaMemcpyDeviceToHost);
 
-    float sum = 0.0f;
-    for (float area : areas) {
-        sum += area;
+    float d_sum = 0.0f;
+    float h_sum = 0.0f;
+    for (unsigned int i = 0; i < points; ++i) {
+        d_sum += areas[i];
+
+        float x = x0 + static_cast<float>(i) * dx;
+        h_sum += dx * f(x);
     }
 
-    printf("Approximate integral: %f\n", sum);
+    printf("Approximate integral dev: %.8f\n", d_sum);
+    printf("Approximate integral hos: %.8f\n", h_sum);
 
     cudaFree(d_areas);
     return 0;
